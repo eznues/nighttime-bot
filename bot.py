@@ -39,6 +39,12 @@ class AskQuestion(StatesGroup):
     question = State()
 
 
+# -------- Команда /getid --------
+@dp.message(Command("getid"))
+async def get_id(message: Message):
+    await message.answer(f"🆔 ID этого чата: <code>{message.chat.id}</code>", parse_mode="HTML")
+
+
 # -------- Команда /start --------
 @dp.message(Command("start"))
 async def start(message: Message):
