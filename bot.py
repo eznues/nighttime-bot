@@ -8,6 +8,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.filters import Command
+from aiogram.exceptions import TelegramMigrateToChat, TelegramBadRequest
 
 logging.basicConfig(level=logging.INFO)
 
@@ -15,8 +16,36 @@ TOKEN = os.environ["BOT_TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
 GROUP_ID = int(os.environ["GROUP_ID"])
 
+# Используем -1003906681197 как актуальный ID супергруппы (после миграции)
+ACTUAL_GROUP_ID = -1003906681197
+
 bot = Bot(token=TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
+
+
+async def send_to_group(text: str, photo_id: str = None, parse_mode: str = "MarkdownV2"):
+    for chat_id in [ACTUAL_GROUP_ID, GROUP_ID]:
+        try:
+            if photo_id:
+                await bot.send_photo(chat_id, photo_id, caption=text, parse_mode=parse_mode)
+            else:
+                await bot.send_message(chat_id, text, parse_mode=parse_mode)
+            return
+        except TelegramMigrateToChat as e:
+            logging.warning(f"Группа мигрировала, новый ID: {e.migrate_to_chat_id}")
+            try:
+                if photo_id:
+                    await bot.send_photo(e.migrate_to_chat_id, photo_id, caption=text, parse_mode=parse_mode)
+                else:
+                    await bot.send_message(e.migrate_to_chat_id, text, parse_mode=parse_mode)
+                return
+            except Exception as inner_e:
+                raise inner_e
+        except TelegramBadRequest as e:
+            if "migrated" in str(e).lower() or chat_id == GROUP_ID:
+                continue
+            raise
+    raise RuntimeError("Не удалось отправить сообщение ни в один из ID группы")
 
 
 # -------- Вспомогательная функция: строка об отправителе --------
@@ -125,13 +154,10 @@ async def player_proof(message: Message, state: FSMContext):
     )
 
     try:
-        if data.get("proof_photo"):
-            await bot.send_photo(GROUP_ID, data["proof_photo"], caption=text, parse_mode="MarkdownV2")
-        else:
-            await bot.send_message(GROUP_ID, text, parse_mode="MarkdownV2")
+        await send_to_group(text, photo_id=data.get("proof_photo"))
         await message.answer("✅ Ваша жалоба отправлена администрации!")
     except Exception as e:
-        logging.error(f"Ошибка отправки жалобы в группу (ID={GROUP_ID}): {e}")
+        logging.error(f"Ошибка отправки жалобы в группу: {e}")
         await message.answer(f"❌ Не удалось отправить жалобу. Ошибка: {e}")
 
     await state.clear()
@@ -196,13 +222,10 @@ async def admin_proof(message: Message, state: FSMContext):
     )
 
     try:
-        if data.get("proof_photo"):
-            await bot.send_photo(GROUP_ID, data["proof_photo"], caption=text, parse_mode="MarkdownV2")
-        else:
-            await bot.send_message(GROUP_ID, text, parse_mode="MarkdownV2")
+        await send_to_group(text, photo_id=data.get("proof_photo"))
         await message.answer("✅ Ваша жалоба отправлена администрации!")
     except Exception as e:
-        logging.error(f"Ошибка отправки жалобы в группу (ID={GROUP_ID}): {e}")
+        logging.error(f"Ошибка отправки жалобы в группу: {e}")
         await message.answer(f"❌ Не удалось отправить жалобу. Ошибка: {e}")
 
     await state.clear()
@@ -247,10 +270,10 @@ async def question_text(message: Message, state: FSMContext):
     )
 
     try:
-        await bot.send_message(GROUP_ID, text, parse_mode="MarkdownV2")
+        await send_to_group(text)
         await message.answer("✅ Ваш вопрос отправлен администрации! Ожидайте ответа.")
     except Exception as e:
-        logging.error(f"Ошибка отправки вопроса в группу (ID={GROUP_ID}): {e}")
+        logging.error(f"Ошибка отправки вопроса в группу: {e}")
         await message.answer(f"❌ Не удалось отправить вопрос. Ошибка: {e}")
 
     await state.clear()
