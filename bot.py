@@ -1,12 +1,15 @@
 import asyncio
 import os
+import logging
 from aiogram import Bot, Dispatcher, F
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, PhotoSize
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.filters import Command
+
+logging.basicConfig(level=logging.INFO)
 
 TOKEN = os.environ["BOT_TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
@@ -65,13 +68,18 @@ async def player_target(message: Message, state: FSMContext):
 @dp.message(ComplaintPlayer.reason)
 async def player_reason(message: Message, state: FSMContext):
     await state.update_data(reason=message.text)
-    await message.answer("Прикрепите доказательства (или напишите 'нет'):")
+    await message.answer("Прикрепите доказательства (фото или напишите 'нет'):")
     await state.set_state(ComplaintPlayer.proof)
 
 
 @dp.message(ComplaintPlayer.proof)
 async def player_proof(message: Message, state: FSMContext):
-    await state.update_data(proof=message.text)
+    # Поддержка фото как доказательства
+    if message.photo:
+        await state.update_data(proof="[фото]", proof_photo=message.photo[-1].file_id)
+    else:
+        await state.update_data(proof=message.text or "нет")
+
     data = await state.get_data()
 
     text = (
@@ -82,8 +90,16 @@ async def player_proof(message: Message, state: FSMContext):
         f"📎 Доказательства: {data['proof']}"
     )
 
-    await bot.send_message(OWNER_ID, text, parse_mode="Markdown")
-    await message.answer("✅ Ваша жалоба отправлена администрации!")
+    try:
+        if data.get("proof_photo"):
+            await bot.send_photo(OWNER_ID, data["proof_photo"], caption=text, parse_mode="Markdown")
+        else:
+            await bot.send_message(OWNER_ID, text, parse_mode="Markdown")
+        await message.answer("✅ Ваша жалоба отправлена администрации!")
+    except Exception as e:
+        logging.error(f"Ошибка отправки жалобы овнеру (ID={OWNER_ID}): {e}")
+        await message.answer(f"❌ Не удалось отправить жалобу. Ошибка: {e}")
+
     await state.clear()
 
 
@@ -112,13 +128,18 @@ async def admin_target(message: Message, state: FSMContext):
 @dp.message(ComplaintAdmin.reason)
 async def admin_reason(message: Message, state: FSMContext):
     await state.update_data(reason=message.text)
-    await message.answer("Прикрепите доказательства (или напишите 'нет'):")
+    await message.answer("Прикрепите доказательства (фото или напишите 'нет'):")
     await state.set_state(ComplaintAdmin.proof)
 
 
 @dp.message(ComplaintAdmin.proof)
 async def admin_proof(message: Message, state: FSMContext):
-    await state.update_data(proof=message.text)
+    # Поддержка фото как доказательства
+    if message.photo:
+        await state.update_data(proof="[фото]", proof_photo=message.photo[-1].file_id)
+    else:
+        await state.update_data(proof=message.text or "нет")
+
     data = await state.get_data()
 
     text = (
@@ -129,13 +150,22 @@ async def admin_proof(message: Message, state: FSMContext):
         f"📎 Доказательства: {data['proof']}"
     )
 
-    await bot.send_message(OWNER_ID, text, parse_mode="Markdown")
-    await message.answer("✅ Ваша жалоба отправлена владельцу сервера!")
+    try:
+        if data.get("proof_photo"):
+            await bot.send_photo(OWNER_ID, data["proof_photo"], caption=text, parse_mode="Markdown")
+        else:
+            await bot.send_message(OWNER_ID, text, parse_mode="Markdown")
+        await message.answer("✅ Ваша жалоба отправлена владельцу сервера!")
+    except Exception as e:
+        logging.error(f"Ошибка отправки жалобы овнеру (ID={OWNER_ID}): {e}")
+        await message.answer(f"❌ Не удалось отправить жалобу. Ошибка: {e}")
+
     await state.clear()
 
 
 # -------- Запуск --------
 async def main():
+    logging.info(f"Бот запущен. OWNER_ID = {OWNER_ID}")
     await dp.start_polling(bot)
 
 
