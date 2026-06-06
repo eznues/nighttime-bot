@@ -2,7 +2,7 @@ import asyncio
 import os
 import logging
 from aiogram import Bot, Dispatcher, F
-from aiogram.types import Message, CallbackQuery, PhotoSize
+from aiogram.types import Message, CallbackQuery
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
@@ -33,12 +33,18 @@ class ComplaintAdmin(StatesGroup):
     proof = State()
 
 
+class AskQuestion(StatesGroup):
+    nickname = State()
+    question = State()
+
+
 # -------- Команда /start --------
 @dp.message(Command("start"))
 async def start(message: Message):
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Жалоба на игрока", callback_data="player")],
-        [InlineKeyboardButton(text="Жалоба на администратора", callback_data="admin")]
+        [InlineKeyboardButton(text="⚔️ Жалоба на игрока", callback_data="player")],
+        [InlineKeyboardButton(text="🛡 Жалоба на администратора", callback_data="admin")],
+        [InlineKeyboardButton(text="❓ Задать вопрос", callback_data="question")]
     ])
     await message.answer("Добро пожаловать в поддержку сервера NightTime\nВыберите категорию:", reply_markup=keyboard)
 
@@ -74,7 +80,6 @@ async def player_reason(message: Message, state: FSMContext):
 
 @dp.message(ComplaintPlayer.proof)
 async def player_proof(message: Message, state: FSMContext):
-    # Поддержка фото как доказательства
     if message.photo:
         await state.update_data(proof="[фото]", proof_photo=message.photo[-1].file_id)
     else:
@@ -134,7 +139,6 @@ async def admin_reason(message: Message, state: FSMContext):
 
 @dp.message(ComplaintAdmin.proof)
 async def admin_proof(message: Message, state: FSMContext):
-    # Поддержка фото как доказательства
     if message.photo:
         await state.update_data(proof="[фото]", proof_photo=message.photo[-1].file_id)
     else:
@@ -159,6 +163,42 @@ async def admin_proof(message: Message, state: FSMContext):
     except Exception as e:
         logging.error(f"Ошибка отправки жалобы овнеру (ID={OWNER_ID}): {e}")
         await message.answer(f"❌ Не удалось отправить жалобу. Ошибка: {e}")
+
+    await state.clear()
+
+
+# -------- Задать вопрос --------
+@dp.callback_query(F.data == "question")
+async def ask_question(call: CallbackQuery, state: FSMContext):
+    await call.message.answer("Введите ваш никнейм:")
+    await state.set_state(AskQuestion.nickname)
+    await call.answer()
+
+
+@dp.message(AskQuestion.nickname)
+async def question_nickname(message: Message, state: FSMContext):
+    await state.update_data(nickname=message.text)
+    await message.answer("Напишите ваш вопрос:")
+    await state.set_state(AskQuestion.question)
+
+
+@dp.message(AskQuestion.question)
+async def question_text(message: Message, state: FSMContext):
+    await state.update_data(question=message.text)
+    data = await state.get_data()
+
+    text = (
+        "❓ *Вопрос от игрока*\n\n"
+        f"👤 Ник: {data['nickname']}\n"
+        f"💬 Вопрос: {data['question']}"
+    )
+
+    try:
+        await bot.send_message(OWNER_ID, text, parse_mode="Markdown")
+        await message.answer("✅ Ваш вопрос отправлен администрации! Ожидайте ответа.")
+    except Exception as e:
+        logging.error(f"Ошибка отправки вопроса овнеру (ID={OWNER_ID}): {e}")
+        await message.answer(f"❌ Не удалось отправить вопрос. Ошибка: {e}")
 
     await state.clear()
 
