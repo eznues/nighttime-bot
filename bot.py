@@ -13,6 +13,7 @@ logging.basicConfig(level=logging.INFO)
 
 TOKEN = os.environ["BOT_TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
+GROUP_ID = int(os.environ["GROUP_ID"])
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
@@ -97,12 +98,12 @@ async def player_proof(message: Message, state: FSMContext):
 
     try:
         if data.get("proof_photo"):
-            await bot.send_photo(OWNER_ID, data["proof_photo"], caption=text, parse_mode="Markdown")
+            await bot.send_photo(GROUP_ID, data["proof_photo"], caption=text, parse_mode="Markdown")
         else:
-            await bot.send_message(OWNER_ID, text, parse_mode="Markdown")
+            await bot.send_message(GROUP_ID, text, parse_mode="Markdown")
         await message.answer("✅ Ваша жалоба отправлена администрации!")
     except Exception as e:
-        logging.error(f"Ошибка отправки жалобы овнеру (ID={OWNER_ID}): {e}")
+        logging.error(f"Ошибка отправки жалобы в группу (ID={GROUP_ID}): {e}")
         await message.answer(f"❌ Не удалось отправить жалобу. Ошибка: {e}")
 
     await state.clear()
@@ -156,12 +157,12 @@ async def admin_proof(message: Message, state: FSMContext):
 
     try:
         if data.get("proof_photo"):
-            await bot.send_photo(OWNER_ID, data["proof_photo"], caption=text, parse_mode="Markdown")
+            await bot.send_photo(GROUP_ID, data["proof_photo"], caption=text, parse_mode="Markdown")
         else:
-            await bot.send_message(OWNER_ID, text, parse_mode="Markdown")
-        await message.answer("✅ Ваша жалоба отправлена владельцу сервера!")
+            await bot.send_message(GROUP_ID, text, parse_mode="Markdown")
+        await message.answer("✅ Ваша жалоба отправлена администрации!")
     except Exception as e:
-        logging.error(f"Ошибка отправки жалобы овнеру (ID={OWNER_ID}): {e}")
+        logging.error(f"Ошибка отправки жалобы в группу (ID={GROUP_ID}): {e}")
         await message.answer(f"❌ Не удалось отправить жалобу. Ошибка: {e}")
 
     await state.clear()
@@ -194,10 +195,10 @@ async def question_text(message: Message, state: FSMContext):
     )
 
     try:
-        await bot.send_message(OWNER_ID, text, parse_mode="Markdown")
+        await bot.send_message(GROUP_ID, text, parse_mode="Markdown")
         await message.answer("✅ Ваш вопрос отправлен администрации! Ожидайте ответа.")
     except Exception as e:
-        logging.error(f"Ошибка отправки вопроса овнеру (ID={OWNER_ID}): {e}")
+        logging.error(f"Ошибка отправки вопроса в группу (ID={GROUP_ID}): {e}")
         await message.answer(f"❌ Не удалось отправить вопрос. Ошибка: {e}")
 
     await state.clear()
