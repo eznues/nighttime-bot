@@ -1,4 +1,5 @@
 import asyncio
+import os
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message, CallbackQuery
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
@@ -7,8 +8,8 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.filters import Command
 
-TOKEN = "8981263468:AAHFp84fAH8nhxJvhoAAQlc-h_U_m_3ZBhE"
-OWNER_ID = 5845246553  # <-- Вставь сюда свой Telegram ID
+TOKEN = os.environ["BOT_TOKEN"]
+OWNER_ID = int(os.environ["OWNER_ID"])
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
