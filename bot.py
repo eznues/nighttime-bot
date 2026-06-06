@@ -2,7 +2,7 @@ import asyncio
 import os
 import logging
 from aiogram import Bot, Dispatcher, F
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, User
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
@@ -17,6 +17,16 @@ GROUP_ID = int(os.environ["GROUP_ID"])
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
+
+
+# -------- Вспомогательная функция: строка об отправителе --------
+def sender_info(user: User) -> str:
+    full_name = user.full_name
+    if user.username:
+        link = f"[{full_name}](https://t.me/{user.username})"
+    else:
+        link = f"[{full_name}](tg://user?id={user.id})"
+    return f"{link} (`{user.id}`)"
 
 
 # -------- Состояния --------
@@ -59,6 +69,9 @@ async def start(message: Message):
 # -------- Жалоба на игрока --------
 @dp.callback_query(F.data == "player")
 async def complaint_player(call: CallbackQuery, state: FSMContext):
+    await state.update_data(sender_id=call.from_user.id,
+                            sender_name=call.from_user.full_name,
+                            sender_username=call.from_user.username)
     await call.message.answer("Введите ваш никнейм:")
     await state.set_state(ComplaintPlayer.nickname)
     await call.answer()
@@ -94,19 +107,28 @@ async def player_proof(message: Message, state: FSMContext):
 
     data = await state.get_data()
 
+    username = data.get("sender_username")
+    full_name = data.get("sender_name", "Неизвестно")
+    uid = data.get("sender_id")
+    if username:
+        tg_link = f"[{full_name}](https://t.me/{username})"
+    else:
+        tg_link = f"[{full_name}](tg://user?id={uid})"
+
     text = (
         "📌 *Жалоба на игрока*\n\n"
         f"👤 Ваш ник: {data['nickname']}\n"
         f"🎮 Игрок: {data['player_nick']}\n"
         f"📝 Суть: {data['reason']}\n"
-        f"📎 Доказательства: {data['proof']}"
+        f"📎 Доказательства: {data['proof']}\n\n"
+        f"📨 Отправитель: {tg_link} \\(`{uid}`\\)"
     )
 
     try:
         if data.get("proof_photo"):
-            await bot.send_photo(GROUP_ID, data["proof_photo"], caption=text, parse_mode="Markdown")
+            await bot.send_photo(GROUP_ID, data["proof_photo"], caption=text, parse_mode="MarkdownV2")
         else:
-            await bot.send_message(GROUP_ID, text, parse_mode="Markdown")
+            await bot.send_message(GROUP_ID, text, parse_mode="MarkdownV2")
         await message.answer("✅ Ваша жалоба отправлена администрации!")
     except Exception as e:
         logging.error(f"Ошибка отправки жалобы в группу (ID={GROUP_ID}): {e}")
@@ -118,6 +140,9 @@ async def player_proof(message: Message, state: FSMContext):
 # -------- Жалоба на администратора --------
 @dp.callback_query(F.data == "admin")
 async def complaint_admin(call: CallbackQuery, state: FSMContext):
+    await state.update_data(sender_id=call.from_user.id,
+                            sender_name=call.from_user.full_name,
+                            sender_username=call.from_user.username)
     await call.message.answer("Введите ваш ник:")
     await state.set_state(ComplaintAdmin.nickname)
     await call.answer()
@@ -153,19 +178,28 @@ async def admin_proof(message: Message, state: FSMContext):
 
     data = await state.get_data()
 
+    username = data.get("sender_username")
+    full_name = data.get("sender_name", "Неизвестно")
+    uid = data.get("sender_id")
+    if username:
+        tg_link = f"[{full_name}](https://t.me/{username})"
+    else:
+        tg_link = f"[{full_name}](tg://user?id={uid})"
+
     text = (
         "📌 *Жалоба на администратора*\n\n"
         f"👤 Ваш ник: {data['nickname']}\n"
         f"🛡 Администратор: {data['admin_nick']}\n"
         f"📝 Суть: {data['reason']}\n"
-        f"📎 Доказательства: {data['proof']}"
+        f"📎 Доказательства: {data['proof']}\n\n"
+        f"📨 Отправитель: {tg_link} \\(`{uid}`\\)"
     )
 
     try:
         if data.get("proof_photo"):
-            await bot.send_photo(GROUP_ID, data["proof_photo"], caption=text, parse_mode="Markdown")
+            await bot.send_photo(GROUP_ID, data["proof_photo"], caption=text, parse_mode="MarkdownV2")
         else:
-            await bot.send_message(GROUP_ID, text, parse_mode="Markdown")
+            await bot.send_message(GROUP_ID, text, parse_mode="MarkdownV2")
         await message.answer("✅ Ваша жалоба отправлена администрации!")
     except Exception as e:
         logging.error(f"Ошибка отправки жалобы в группу (ID={GROUP_ID}): {e}")
@@ -177,6 +211,9 @@ async def admin_proof(message: Message, state: FSMContext):
 # -------- Задать вопрос --------
 @dp.callback_query(F.data == "question")
 async def ask_question(call: CallbackQuery, state: FSMContext):
+    await state.update_data(sender_id=call.from_user.id,
+                            sender_name=call.from_user.full_name,
+                            sender_username=call.from_user.username)
     await call.message.answer("Введите ваш никнейм:")
     await state.set_state(AskQuestion.nickname)
     await call.answer()
@@ -194,14 +231,23 @@ async def question_text(message: Message, state: FSMContext):
     await state.update_data(question=message.text)
     data = await state.get_data()
 
+    username = data.get("sender_username")
+    full_name = data.get("sender_name", "Неизвестно")
+    uid = data.get("sender_id")
+    if username:
+        tg_link = f"[{full_name}](https://t.me/{username})"
+    else:
+        tg_link = f"[{full_name}](tg://user?id={uid})"
+
     text = (
         "❓ *Вопрос от игрока*\n\n"
         f"👤 Ник: {data['nickname']}\n"
-        f"💬 Вопрос: {data['question']}"
+        f"💬 Вопрос: {data['question']}\n\n"
+        f"📨 Отправитель: {tg_link} \\(`{uid}`\\)"
     )
 
     try:
-        await bot.send_message(GROUP_ID, text, parse_mode="Markdown")
+        await bot.send_message(GROUP_ID, text, parse_mode="MarkdownV2")
         await message.answer("✅ Ваш вопрос отправлен администрации! Ожидайте ответа.")
     except Exception as e:
         logging.error(f"Ошибка отправки вопроса в группу (ID={GROUP_ID}): {e}")
@@ -212,7 +258,7 @@ async def question_text(message: Message, state: FSMContext):
 
 # -------- Запуск --------
 async def main():
-    logging.info(f"Бот запущен. OWNER_ID = {OWNER_ID}")
+    logging.info(f"Бот запущен. OWNER_ID = {OWNER_ID}, GROUP_ID = {GROUP_ID}")
     await dp.start_polling(bot)
 
 
