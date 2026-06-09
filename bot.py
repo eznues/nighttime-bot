@@ -16,28 +16,35 @@ TOKEN = os.environ["BOT_TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
 GROUP_ID = int(os.environ["GROUP_ID"])
 
-# Используем -1003906681197 как актуальный ID супергруппы (после миграции)
+# Актуальный ID супергруппы (после миграции)
 ACTUAL_GROUP_ID = -1003906681197
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
 
+# Словарь: message_id сообщения в группе -> user_id отправителя
+pending_replies: dict[int, int] = {}
 
-async def send_to_group(text: str, photo_id: str = None, parse_mode: str = "MarkdownV2"):
+
+async def send_to_group(text: str, user_id: int, photo_id: str = None, parse_mode: str = "MarkdownV2"):
+    """Отправляет сообщение в группу и сохраняет маппинг message_id -> user_id."""
     for chat_id in [ACTUAL_GROUP_ID, GROUP_ID]:
         try:
             if photo_id:
-                await bot.send_photo(chat_id, photo_id, caption=text, parse_mode=parse_mode)
+                sent = await bot.send_photo(chat_id, photo_id, caption=text, parse_mode=parse_mode)
             else:
-                await bot.send_message(chat_id, text, parse_mode=parse_mode)
+                sent = await bot.send_message(chat_id, text, parse_mode=parse_mode)
+            pending_replies[sent.message_id] = user_id
+            logging.info(f"Сохранён маппинг: message_id={sent.message_id} -> user_id={user_id}")
             return
         except TelegramMigrateToChat as e:
             logging.warning(f"Группа мигрировала, новый ID: {e.migrate_to_chat_id}")
             try:
                 if photo_id:
-                    await bot.send_photo(e.migrate_to_chat_id, photo_id, caption=text, parse_mode=parse_mode)
+                    sent = await bot.send_photo(e.migrate_to_chat_id, photo_id, caption=text, parse_mode=parse_mode)
                 else:
-                    await bot.send_message(e.migrate_to_chat_id, text, parse_mode=parse_mode)
+                    sent = await bot.send_message(e.migrate_to_chat_id, text, parse_mode=parse_mode)
+                pending_replies[sent.message_id] = user_id
                 return
             except Exception as inner_e:
                 raise inner_e
@@ -95,6 +102,40 @@ async def start(message: Message):
     await message.answer("Добро пожаловать в поддержку сервера NightTime\nВыберите категорию:", reply_markup=keyboard)
 
 
+# -------- Ответ из группы -> ЛС пользователю --------
+@dp.message(F.chat.id.in_({ACTUAL_GROUP_ID, GROUP_ID}) & F.reply_to_message)
+async def group_reply_handler(message: Message):
+    replied_id = message.reply_to_message.message_id
+    user_id = pending_replies.get(replied_id)
+
+    if not user_id:
+        return
+
+    # Не пересылаем ответы самого бота
+    if message.from_user and message.from_user.id == (await bot.get_me()).id:
+        return
+
+    admin_name = message.from_user.full_name if message.from_user else "Администратор"
+
+    try:
+        if message.photo:
+            await bot.send_photo(
+                user_id,
+                message.photo[-1].file_id,
+                caption=f"📬 *Ответ от администрации:*\n\n{message.caption or ''}",
+                parse_mode="Markdown"
+            )
+        elif message.text:
+            await bot.send_message(
+                user_id,
+                f"📬 *Ответ от администрации:*\n\n{message.text}",
+                parse_mode="Markdown"
+            )
+        logging.info(f"Ответ от {admin_name} переслан пользователю {user_id}")
+    except Exception as e:
+        logging.error(f"Не удалось переслать ответ пользователю {user_id}: {e}")
+
+
 # -------- Жалоба на игрока --------
 @dp.callback_query(F.data == "player")
 async def complaint_player(call: CallbackQuery, state: FSMContext):
@@ -135,14 +176,10 @@ async def player_proof(message: Message, state: FSMContext):
         await state.update_data(proof=message.text or "нет")
 
     data = await state.get_data()
-
-    username = data.get("sender_username")
-    full_name = data.get("sender_name", "Неизвестно")
     uid = data.get("sender_id")
-    if username:
-        tg_link = f"[{full_name}](https://t.me/{username})"
-    else:
-        tg_link = f"[{full_name}](tg://user?id={uid})"
+    full_name = data.get("sender_name", "Неизвестно")
+    username = data.get("sender_username")
+    tg_link = f"[{full_name}](https://t.me/{username})" if username else f"[{full_name}](tg://user?id={uid})"
 
     text = (
         "📌 *Жалоба на игрока*\n\n"
@@ -154,7 +191,7 @@ async def player_proof(message: Message, state: FSMContext):
     )
 
     try:
-        await send_to_group(text, photo_id=data.get("proof_photo"))
+        await send_to_group(text, user_id=uid, photo_id=data.get("proof_photo"))
         await message.answer("✅ Ваша жалоба отправлена администрации!")
     except Exception as e:
         logging.error(f"Ошибка отправки жалобы в группу: {e}")
@@ -203,14 +240,10 @@ async def admin_proof(message: Message, state: FSMContext):
         await state.update_data(proof=message.text or "нет")
 
     data = await state.get_data()
-
-    username = data.get("sender_username")
-    full_name = data.get("sender_name", "Неизвестно")
     uid = data.get("sender_id")
-    if username:
-        tg_link = f"[{full_name}](https://t.me/{username})"
-    else:
-        tg_link = f"[{full_name}](tg://user?id={uid})"
+    full_name = data.get("sender_name", "Неизвестно")
+    username = data.get("sender_username")
+    tg_link = f"[{full_name}](https://t.me/{username})" if username else f"[{full_name}](tg://user?id={uid})"
 
     text = (
         "📌 *Жалоба на администратора*\n\n"
@@ -222,7 +255,7 @@ async def admin_proof(message: Message, state: FSMContext):
     )
 
     try:
-        await send_to_group(text, photo_id=data.get("proof_photo"))
+        await send_to_group(text, user_id=uid, photo_id=data.get("proof_photo"))
         await message.answer("✅ Ваша жалоба отправлена администрации!")
     except Exception as e:
         logging.error(f"Ошибка отправки жалобы в группу: {e}")
@@ -253,14 +286,10 @@ async def question_nickname(message: Message, state: FSMContext):
 async def question_text(message: Message, state: FSMContext):
     await state.update_data(question=message.text)
     data = await state.get_data()
-
-    username = data.get("sender_username")
-    full_name = data.get("sender_name", "Неизвестно")
     uid = data.get("sender_id")
-    if username:
-        tg_link = f"[{full_name}](https://t.me/{username})"
-    else:
-        tg_link = f"[{full_name}](tg://user?id={uid})"
+    full_name = data.get("sender_name", "Неизвестно")
+    username = data.get("sender_username")
+    tg_link = f"[{full_name}](https://t.me/{username})" if username else f"[{full_name}](tg://user?id={uid})"
 
     text = (
         "❓ *Вопрос от игрока*\n\n"
@@ -270,7 +299,7 @@ async def question_text(message: Message, state: FSMContext):
     )
 
     try:
-        await send_to_group(text)
+        await send_to_group(text, user_id=uid)
         await message.answer("✅ Ваш вопрос отправлен администрации! Ожидайте ответа.")
     except Exception as e:
         logging.error(f"Ошибка отправки вопроса в группу: {e}")
@@ -281,7 +310,7 @@ async def question_text(message: Message, state: FSMContext):
 
 # -------- Запуск --------
 async def main():
-    logging.info(f"Бот запущен. OWNER_ID = {OWNER_ID}, GROUP_ID = {GROUP_ID}")
+    logging.info(f"Бот запущен. OWNER_ID = {OWNER_ID}, GROUP_ID = {GROUP_ID}, ACTUAL_GROUP_ID = {ACTUAL_GROUP_ID}")
     await dp.start_polling(bot)
 
 
