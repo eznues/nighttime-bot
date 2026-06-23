@@ -16,8 +16,8 @@ TOKEN = os.environ["BOT_TOKEN"]
 OWNER_ID = int(os.environ["OWNER_ID"])
 GROUP_ID = int(os.environ["GROUP_ID"])
 
-# Актуальный ID супергруппы (после миграции)
-ACTUAL_GROUP_ID = -1003906681197
+# Актуальный ID группы
+ACTUAL_GROUP_ID = -5179231749
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher(storage=MemoryStorage())
@@ -99,11 +99,11 @@ async def start(message: Message):
         [InlineKeyboardButton(text="🛡 Жалоба на администратора", callback_data="admin")],
         [InlineKeyboardButton(text="❓ Задать вопрос", callback_data="question")]
     ])
-    await message.answer("Добро пожаловать в поддержку сервера NightTime\nВыберите категорию:", reply_markup=keyboard)
+    await message.answer("Добро пожаловать в поддержку сервера BlatTime\nВыберите категорию:", reply_markup=keyboard)
 
 
 # -------- Ответ из группы -> ЛС пользователю --------
-@dp.message(F.chat.id.in_({ACTUAL_GROUP_ID, GROUP_ID}) & F.reply_to_message)
+@dp.message(F.chat.id.in_({-5179231749, ACTUAL_GROUP_ID, GROUP_ID}) & F.reply_to_message)
 async def group_reply_handler(message: Message):
     replied_id = message.reply_to_message.message_id
     user_id = pending_replies.get(replied_id)
